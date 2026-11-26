@@ -19,7 +19,7 @@ section{background:#17242b;border:1px solid var(--line);border-radius:16px;paddi
 .scene{position:relative;height:170px;overflow:hidden;margin-top:20px;border-radius:10px;background:repeating-linear-gradient(0deg,transparent 0 23px,#bbcce510 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,#bbcce510 23px 24px),#111d24}
 .ground{position:absolute;top:44px;width:100%;border-top:2px solid #536874}.pipe{position:absolute;left:8%;width:84%;height:38px;top:101px;border-block:3px solid #7c9aa5;background:#244651}.water{position:absolute;bottom:0;width:100%;height:12px;background:#58cfc8}.shaft{position:absolute;left:calc(50% - 36px);top:44px;width:72px;height:60px;background:#20343d;border-inline:4px solid #8099a3;border-top:5px solid #b7cbd0}.sensor{position:absolute;top:57px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px #74e4d080}.beam{position:absolute;top:72px;left:50%;height:46px;border-left:2px dashed #74e4d090}
 .reading{margin-top:16px;justify-content:flex-start}.reading strong{font-size:1.5rem;color:var(--accent)} .meta{font-size:.9rem}
-select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}#plot{touch-action:pan-y;cursor:grab}#plot.dragging{cursor:grabbing}.zoom-controls{display:flex;gap:6px;flex-wrap:wrap}.zoom-controls button{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:6px 10px;cursor:pointer}.zoom-controls button:disabled{opacity:.45;cursor:default}
+select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}.legend input{accent-color:var(--color);width:16px;height:16px;margin:0 3px 0 0}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}#plot{touch-action:pan-y;cursor:grab}#plot.dragging{cursor:grabbing}.zoom-controls{display:flex;gap:6px;flex-wrap:wrap}.zoom-controls button{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:6px 10px;cursor:pointer}.zoom-controls button:disabled{opacity:.45;cursor:default}
 #city-map{height:clamp(340px,62vh,630px);margin:16px 0;border-radius:10px;background:#273940}
 .map-link{display:inline-block;color:var(--accent);font-weight:650;padding:8px 0}
 .map-link:focus-visible,.monitor-marker:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -69,9 +69,9 @@ select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;bo
     </div>
   </div>
   <div class="legend meta">
-    <span style="--color:#74e4d0">Mélység (cm)</span>
-    <span style="--color:#ff7979">Levegő-hőmérséklet (°C)</span>
-    <span style="--color:#78baff">10 perces csapadék (mm)</span>
+    <label style="--color:#74e4d0"><input id="show-depth" type="checkbox" checked><span>Mélység (cm)</span></label>
+    <label style="--color:#ff7979"><input id="show-air" type="checkbox" checked><span>Levegő-hőmérséklet (°C)</span></label>
+    <label style="--color:#78baff"><input id="show-rain" type="checkbox" checked><span>10 perces csapadék (mm)</span></label>
   </div>
   <div class="plot-wrap"><canvas id="plot" role="img" aria-label="Mélység, levegő-hőmérséklet és csapadék közös időtengelyen"></canvas>
     <div id="tooltip" class="tooltip" hidden><time id="point-time"></time><div id="point-value"></div></div>
@@ -145,7 +145,10 @@ let viewport = null;
 let drag = null;
 let rainfall = null;
 
-const tenMinutes = 600_000;
+const fiveMinutes = 300_000, tenMinutes = 600_000;
+const timeLabel = new Intl.DateTimeFormat("hu-HU", {timeZone:"Europe/Budapest", hour:"2-digit", minute:"2-digit"});
+const dateLabel = new Intl.DateTimeFormat("hu-HU", {timeZone:"Europe/Budapest", month:"2-digit", day:"2-digit"});
+const tickMinutes = [5,10,15,30,60,120,180,360,720,1440,2880,4320,7200,10080,20160];
 
 function render() {
   const last = points.findLast(point => "Distance" in point.values);
@@ -168,7 +171,7 @@ function periodBounds() {
 
 function setViewport(start, span) {
   const [min,max] = periodBounds();
-  span = Math.min(max-min, Math.max(30*60_000, span));
+  span = Math.min(max-min, Math.max(fiveMinutes, span));
   start = Math.max(min, Math.min(start, max-span));
   viewport = span === max-min ? null : [start,start+span];
   draw();
@@ -177,14 +180,15 @@ function setViewport(start, span) {
 function zoom(factor, fraction = 0.5) {
   const [start,end] = viewport ?? periodBounds();
   const [min,max] = periodBounds();
-  const span = Math.min(max-min, Math.max(30*60_000, (end-start)*factor));
+  const span = Math.min(max-min, Math.max(fiveMinutes, (end-start)*factor));
   setViewport(start+((end-start)-span)*fraction,span);
 }
 
 function draw() {
+  const showDepth = get("show-depth").checked, showAir = get("show-air").checked, showRain = get("show-rain").checked;
   const fullPeriod = periodBounds();
   const [start,end] = viewport ?? fullPeriod;
-  get("zoom-in").disabled = end-start <= 30*60_000;
+  get("zoom-in").disabled = end-start <= fiveMinutes;
   get("zoom-out").disabled = get("zoom-reset").disabled = !viewport;
   const [periodStart,periodEnd] = fullPeriod;
   const periodData = points.filter(point => point.time >= periodStart && point.time <= periodEnd);
@@ -196,8 +200,9 @@ function draw() {
   const inView = point => point.time >= start && point.time <= end;
   const data = periodData.filter(inView);
   const rain = periodRain.filter(point => point.time-tenMinutes >= start && point.time <= end);
-  const depth = periodDepth.filter(inView);
-  const air = periodAir.filter(inView);
+  const rainBars = showRain ? periodRain.filter(point => point.time > start && point.time-tenMinutes < end) : [];
+  const depth = showDepth ? periodDepth.filter(inView) : [];
+  const air = showAir ? periodAir.filter(inView) : [];
   const canvas = get("plot"), context = canvas.getContext("2d");
   const width = canvas.clientWidth, height = canvas.clientHeight, scale = window.devicePixelRatio || 1;
   canvas.width = width * scale;
@@ -222,7 +227,8 @@ function draw() {
 
   context.font = "12px system-ui";
   context.textAlign = "center";
-  for (const [label, color, axis] of [["cm",depthColor,left-20],["°C",temperatureColor,right+22],["mm",rainColor,rainAxis+20]]) {
+  for (const [visible,label,color,axis] of [[showDepth,"cm",depthColor,left-20],[showAir,"°C",temperatureColor,right+22],[showRain,"mm",rainColor,rainAxis+20]]) {
+    if (!visible) continue;
     context.fillStyle = color;
     context.fillText(label, axis, top-15);
   }
@@ -231,16 +237,16 @@ function draw() {
     context.fillStyle = "#344952";
     context.fillRect(left,line,right-left,1);
     context.textAlign = "right";
-    if (periodDepth.length) {
+    if (showDepth && periodDepth.length) {
       context.fillStyle = depthColor;
       context.fillText(number.format(Math.abs(depthMin*(1-part))),left-6,line+4);
     }
     context.textAlign = "left";
-    if (periodAir.length) {
+    if (showAir && periodAir.length) {
       context.fillStyle = temperatureColor;
       context.fillText(number.format(airMin+part*(airMax-airMin)),right+5,line+4);
     }
-    if (periodRain.length) {
+    if (showRain && periodRain.length) {
       context.fillStyle = rainColor;
       context.fillText(number.format(part*rainMax),rainAxis+5,line+4);
     }
@@ -250,9 +256,11 @@ function draw() {
 
   context.fillStyle = rainColor;
   context.globalAlpha = 0.65;
-  const barWidth = Math.max(1,x(start+tenMinutes)-left);
-  for (const point of rain) {
-    if (point.mm > 0) context.fillRect(x(point.time)-barWidth,rainY(point.mm),barWidth,bottom-rainY(point.mm));
+  for (const point of rainBars) {
+    if (point.mm <= 0) continue;
+    const barStart = x(Math.max(start,point.time-tenMinutes));
+    const barEnd = x(Math.min(end,point.time));
+    context.fillRect(barStart,rainY(point.mm),barEnd-barStart,bottom-rainY(point.mm));
   }
   context.globalAlpha = 1;
   for (const [series, color, vertical] of [[depth,depthColor,depthY],[air,temperatureColor,airY]]) {
@@ -272,13 +280,7 @@ function draw() {
     context.fill();
   }
 
-  context.fillStyle = "#a7bac3";
-  context.textAlign = "left";
-  context.fillText(format.format(start),left,height-6);
-  if (right-left >= 170) {
-    context.textAlign = "right";
-    context.fillText(format.format(end),right,height-6);
-  }
+  drawTimeAxis(context, start, end, x, left, right, bottom, height);
   get("summary").textContent = data.length+" Walise-mérés";
   if (rainfall !== null) {
     const expected = Math.floor(end/tenMinutes)-Math.ceil(start/tenMinutes);
@@ -287,7 +289,30 @@ function draw() {
       ? number.format(total)+" mm · "+rain.length+" tízperces mérés"+(rain.length < expected ? " · Hiányos lefedettség" : "")
       : "A kiválasztott időszakban nincs elérhető állomási adat.";
   }
-  plot = {data,rain,x,left,right,top,bottom};
+  plot = {data:showDepth || showAir ? data : [],rain:rainBars,showDepth,showAir,x,left,right,top,bottom};
+}
+
+function drawTimeAxis(context,start,end,x,left,right,bottom,height) {
+  const span = end-start;
+  const width = right-left;
+  const capacity = Math.max(1,Math.floor(width/75));
+  const target = span/capacity/60_000;
+  const step = (tickMinutes.find(minutes => minutes >= target) ?? tickMinutes.at(-1))*60_000;
+  const labelAt = instant => step >= 86_400_000 ? dateLabel.format(instant)
+    : span >= 86_400_000 ? dateLabel.format(instant)+" "+timeLabel.format(instant) : timeLabel.format(instant);
+  const first = Math.ceil(start/step)*step;
+  const ticks = [];
+  for (let instant=first; instant<=end; instant+=step) ticks.push(instant);
+  if (!ticks.length) ticks.push(Math.round((start+end)/2/fiveMinutes)*fiveMinutes);
+  context.fillStyle = "#a7bac3";
+  context.textAlign = "center";
+  for (const instant of ticks) {
+    const position = x(instant);
+    const label = labelAt(instant);
+    const half = context.measureText(label).width/2;
+    context.fillRect(position,bottom,1,5);
+    context.fillText(label,Math.max(half,Math.min(context.canvas.clientWidth-half,position)),height-7);
+  }
 }
 
 function showPoint(event) {
@@ -295,7 +320,7 @@ function showPoint(event) {
   if (!plot) return;
   const bounds = get("plot").getBoundingClientRect();
   const horizontal = event.clientX-bounds.left, vertical = event.clientY-bounds.top;
-  const {data,rain,x,left,right,top,bottom} = plot;
+  const {data,rain,showDepth,showAir,x,left,right,top,bottom} = plot;
   tooltip.hidden = true;
   if (horizontal < left-4 || horizontal > right+4 || vertical < top-4 || vertical > bottom+4) return;
   const nearest = data.reduce((best, candidate) =>
@@ -305,8 +330,8 @@ function showPoint(event) {
   if (!measured && !rainPoint) return;
   get("point-time").textContent = format.format(measured?.time ?? rainPoint.time);
   const details = [];
-  if (Number.isFinite(measured?.values.Distance)) details.push(["Mélység "+number.format(Math.abs(measured.values.Distance))+" cm",depthColor]);
-  if (Number.isFinite(measured?.values["Air temperature"])) details.push(["Hőmérséklet "+number.format(measured.values["Air temperature"])+" °C",temperatureColor]);
+  if (showDepth && Number.isFinite(measured?.values.Distance)) details.push(["Mélység "+number.format(Math.abs(measured.values.Distance))+" cm",depthColor]);
+  if (showAir && Number.isFinite(measured?.values["Air temperature"])) details.push(["Hőmérséklet "+number.format(measured.values["Air temperature"])+" °C",temperatureColor]);
   if (rainPoint) details.push(["Csapadék "+number.format(rainPoint.mm)+" mm / 10 perc",rainColor]);
   get("point-value").replaceChildren(...details.map(([label,color]) => {
     const row = document.createElement("span");
@@ -325,6 +350,7 @@ function resetViewport() {
 }
 
 get("period").addEventListener("change", resetViewport);
+for (const id of ["show-depth","show-air","show-rain"]) get(id).addEventListener("change", draw);
 get("zoom-reset").addEventListener("click", resetViewport);
 get("zoom-in").addEventListener("click", () => zoom(0.5));
 get("zoom-out").addEventListener("click", () => zoom(2));
