@@ -22,8 +22,8 @@ section{background:#17242b;border:1px solid var(--line);border-radius:16px;paddi
 select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}
 #city-map{height:clamp(340px,62vh,630px);margin:16px 0;border-radius:10px;background:#273940}
 .map-link{display:inline-block;color:var(--accent);font-weight:650;padding:8px 0}
-.map-link:focus-visible,.sample-marker:focus-visible{outline:3px solid #fff;outline-offset:3px}
-.sample-marker{background:none;border:0}.sample-marker span{display:block;width:26px;height:26px;border:3px solid #102727;border-radius:50%;background:#74e4d0;box-shadow:0 2px 8px #0008}
+.map-link:focus-visible,.monitor-marker:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.monitor-marker{background:none;border:0}.monitor-marker span{display:block;width:26px;height:26px;border:3px solid #102727;border-radius:50%;background:#74e4d0;box-shadow:0 2px 8px #0008}
 #map-error{margin:12px 0}
 @media(max-width:520px){main{padding:26px 14px}section{padding:15px}canvas{height:200px}}
 </style>
@@ -34,11 +34,11 @@ select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;bo
   <div><h1>Víznyelő-monitoring</h1><p class="sub">Kaposvár</p></div>
 </header>
 <section id="map-view" aria-labelledby="map-title">
-  <div class="heading"><h2 id="map-title" tabindex="-1">Kaposvár térképe</h2><span class="badge">Mintahelyszín</span></div>
+  <div class="heading"><h2 id="map-title" tabindex="-1">Kaposvár térképe</h2><span class="badge live">Mérőpont</span></div>
   <div id="city-map" aria-label="Kaposvár interaktív térképe"></div>
   <p id="map-error" class="meta" role="status" hidden></p>
   <a class="map-link" href="#fmu20-csatorna">FMU20-Csatorna mérési nézete</a>
-  <p class="meta">A térképi jelölő mintahelyszín. A mérőpont pontos helye még nincs megadva.</p>
+  <p class="meta">József Attila utca és Rippl-Rónai József utca sarka · A rács helye a képek alapján közelítő.</p>
 </section>
 <div id="measurement-view" hidden>
 <a class="map-link" href="#terkep">Vissza a térképre</a>
@@ -75,7 +75,7 @@ select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;bo
 <script>
 "use strict";
 const depthColor = "#74e4d0", temperatureColor = "#ff7979", rainColor = "#78baff";
-const kaposvar = [46.3594, 17.7968];
+const monitoredDrain = [46.36002, 17.78574];
 let map;
 let tileLoaded = false;
 
@@ -90,7 +90,7 @@ function initializeMap() {
     get("map-error").hidden = false;
     return;
   }
-  map = L.map("city-map", {scrollWheelZoom:false}).setView(kaposvar, 14);
+  map = L.map("city-map", {scrollWheelZoom:false}).setView(monitoredDrain, 17);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom:19,
     attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> közreműködői'
@@ -102,9 +102,9 @@ function initializeMap() {
     get("map-error").textContent = "A térképcsempék jelenleg nem érhetők el.";
     get("map-error").hidden = false;
   }).addTo(map);
-  L.marker(kaposvar, {
-    icon:L.divIcon({className:"sample-marker",html:"<span></span>",iconSize:[26,26]}),
-    title:"FMU20-Csatorna · mintahelyszín",
+  L.marker(monitoredDrain, {
+    icon:L.divIcon({className:"monitor-marker",html:"<span></span>",iconSize:[26,26]}),
+    title:"FMU20-Csatorna · József Attila utca / Rippl-Rónai József utca",
     alt:"FMU20-Csatorna mérési nézetének megnyitása"
   }).on("click", () => { location.hash = "fmu20-csatorna"; }).addTo(map);
 }
