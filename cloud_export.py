@@ -1,11 +1,14 @@
 """Publish only the two approved measurements from a Walise export."""
 import csv
 from datetime import datetime, timedelta, timezone
+from io import BytesIO, TextIOWrapper
 import json
 import math
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.request import urlopen
+from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 
 WALISE = "https://app.walise.com:5173"
@@ -90,6 +93,40 @@ def export(path, start, end):
         browser.close()
 
 
+RAIN_BASE = "https://odp.met.hu/climate/observations_hungary/10_minutes"
+RAIN_FEEDS = ("recent/HABP_10M_27815_akt.zip", "now/HABP_10M_27815_now.zip")
+
+
+def rain_measurements(start, end):
+    samples = {}
+    first, last = (instant.strftime("%Y%m%d%H%M") for instant in (start, end))
+    for feed in RAIN_FEEDS:
+        try:
+            with urlopen(f"{RAIN_BASE}/{feed}", timeout=20) as response:
+                archive = response.read(8_000_001)
+            if len(archive) > 8_000_000:
+                raise ValueError("Unexpected archive size")
+            with ZipFile(BytesIO(archive)) as bundle:
+                for item in bundle.infolist():
+                    if not item.filename.endswith(".csv"):
+                        continue
+                    with bundle.open(item) as source:
+                        rows = csv.reader(TextIOWrapper(source, encoding="utf-8-sig"), delimiter=";")
+                        for row in rows:
+                            if len(row) < 3 or row[0].strip() != "27815":
+                                continue
+                            stamp = row[1].strip()
+                            if not first < stamp <= last:
+                                continue
+                            instant = datetime.strptime(stamp, "%Y%m%d%H%M").replace(tzinfo=UTC)
+                            value = float(row[2].strip())
+                            if math.isfinite(value) and value >= 0:
+                                samples[int(instant.timestamp() * 1000)] = value
+        except (OSError, ValueError, BadZipFile) as error:
+            print(f"HungaroMet {feed}: {type(error).__name__}")
+    return [{"time": time, "mm": mm} for time, mm in sorted(samples.items())]
+
+
 def main():
     now = datetime.now(UTC)
     end = now.replace(minute=1, second=0, microsecond=0)
@@ -106,6 +143,9 @@ def main():
     destination.parent.mkdir(exist_ok=True)
     destination.write_text(json.dumps(points, separators=(",", ":")), encoding="utf-8")
     print(f"Prepared {len(points)} public measurement timestamps.")
+    rain = rain_measurements(now - timedelta(days=7), now)
+    destination.with_name("rain.json").write_text(json.dumps(rain, separators=(",", ":")), encoding="utf-8")
+    print(f"Prepared {len(rain)} HungaroMet observations.")
 
 
 if __name__ == "__main__":
