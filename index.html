@@ -176,15 +176,22 @@ function zoom(factor, fraction = 0.5) {
 }
 
 function draw() {
-  const [start,end] = viewport ?? periodBounds();
+  const fullPeriod = periodBounds();
+  const [start,end] = viewport ?? fullPeriod;
   get("zoom-in").disabled = end-start <= 30*60_000;
   get("zoom-out").disabled = get("zoom-reset").disabled = !viewport;
-  const data = points.filter(point => point.time >= start && point.time <= end);
-  const rain = (rainfall ?? []).filter(point => point.time-tenMinutes >= start && point.time <= end);
-  const depth = data.filter(point => Number.isFinite(point.values.Distance))
+  const [periodStart,periodEnd] = fullPeriod;
+  const periodData = points.filter(point => point.time >= periodStart && point.time <= periodEnd);
+  const periodRain = (rainfall ?? []).filter(point => point.time-tenMinutes >= periodStart && point.time <= periodEnd);
+  const periodDepth = periodData.filter(point => Number.isFinite(point.values.Distance))
     .map(point => ({time:point.time, value:-Math.abs(point.values.Distance)}));
-  const air = data.filter(point => Number.isFinite(point.values["Air temperature"]))
+  const periodAir = periodData.filter(point => Number.isFinite(point.values["Air temperature"]))
     .map(point => ({time:point.time, value:point.values["Air temperature"]}));
+  const inView = point => point.time >= start && point.time <= end;
+  const data = periodData.filter(inView);
+  const rain = periodRain.filter(point => point.time-tenMinutes >= start && point.time <= end);
+  const depth = periodDepth.filter(inView);
+  const air = periodAir.filter(inView);
   const canvas = get("plot"), context = canvas.getContext("2d");
   const width = canvas.clientWidth, height = canvas.clientHeight, scale = window.devicePixelRatio || 1;
   canvas.width = width * scale;
@@ -196,11 +203,11 @@ function draw() {
 
   const left = 45, right = width-92, top = 30, bottom = height-28;
   const x = time => left+(time-start)/(end-start)*(right-left);
-  const deepest = Math.max(0, ...depth.map(point => -point.value));
+  const deepest = Math.max(0, ...periodDepth.map(point => -point.value));
   const tickSize = deepest > 100 ? 25 : deepest > 40 ? 10 : deepest > 10 ? 5 : 1;
   const depthMin = -Math.max(tickSize, Math.ceil(deepest/tickSize)*tickSize);
-  const [airMin, airMax] = range(air.map(point => point.value), 1);
-  const rainMax = Math.max(0.1, ...rain.map(point => point.mm));
+  const [airMin, airMax] = range(periodAir.map(point => point.value), 1);
+  const rainMax = Math.max(0.1, ...periodRain.map(point => point.mm));
   const y = (value, min, max) => bottom-(value-min)/(max-min)*(bottom-top);
   const depthY = value => y(value, depthMin, 0);
   const airY = value => y(value, airMin, airMax);
@@ -218,16 +225,16 @@ function draw() {
     context.fillStyle = "#344952";
     context.fillRect(left,line,right-left,1);
     context.textAlign = "right";
-    if (depth.length) {
+    if (periodDepth.length) {
       context.fillStyle = depthColor;
       context.fillText(number.format(Math.abs(depthMin*(1-part))),left-6,line+4);
     }
     context.textAlign = "left";
-    if (air.length) {
+    if (periodAir.length) {
       context.fillStyle = temperatureColor;
       context.fillText(number.format(airMin+part*(airMax-airMin)),right+5,line+4);
     }
-    if (rain.length) {
+    if (periodRain.length) {
       context.fillStyle = rainColor;
       context.fillText(number.format(part*rainMax),rainAxis+5,line+4);
     }
