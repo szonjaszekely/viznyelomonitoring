@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>Víznyelő-monitoring</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <style>
 :root{font:16px/1.5 system-ui,sans-serif;color:#e9f2f5;background:#10191e;--muted:#a7bac3;--line:#344952;--accent:#74e4d0}
 *{box-sizing:border-box}body{margin:0}main{max-width:1080px;margin:auto;padding:48px 24px 64px}
@@ -18,17 +20,32 @@ section{background:#17242b;border:1px solid var(--line);border-radius:16px;paddi
 .ground{position:absolute;top:44px;width:100%;border-top:2px solid #536874}.pipe{position:absolute;left:8%;width:84%;height:38px;top:101px;border-block:3px solid #7c9aa5;background:#244651}.water{position:absolute;bottom:0;width:100%;height:12px;background:#58cfc8}.shaft{position:absolute;left:calc(50% - 36px);top:44px;width:72px;height:60px;background:#20343d;border-inline:4px solid #8099a3;border-top:5px solid #b7cbd0}.sensor{position:absolute;top:57px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px #74e4d080}.beam{position:absolute;top:72px;left:50%;height:46px;border-left:2px dashed #74e4d090}
 .reading{margin-top:16px;justify-content:flex-start}.reading strong{font-size:1.5rem;color:var(--accent)} .meta{font-size:.9rem}
 select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}
+#city-map{height:clamp(340px,62vh,630px);margin:16px 0;border-radius:10px;background:#273940}
+.map-link{display:inline-block;color:var(--accent);font-weight:650;padding:8px 0}
+.map-link:focus-visible,.sample-marker:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.sample-marker{background:none;border:0}.sample-marker span{display:block;width:26px;height:26px;border:3px solid #102727;border-radius:50%;background:#74e4d0;box-shadow:0 2px 8px #0008}
+#map-error{margin:12px 0}
 @media(max-width:520px){main{padding:26px 14px}section{padding:15px}canvas{height:200px}}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <div><h1>Víznyelő-monitoring</h1><p class="sub">FMU20-Csatorna</p></div>
+  <div><h1>Víznyelő-monitoring</h1><p class="sub">Kaposvár</p></div>
 </header>
+<section id="map-view" aria-labelledby="map-title">
+  <div class="heading"><h2 id="map-title" tabindex="-1">Kaposvár térképe</h2><span class="badge">Mintahelyszín</span></div>
+  <div id="city-map" aria-label="Kaposvár interaktív térképe"></div>
+  <p id="map-error" class="meta" role="status" hidden></p>
+  <a class="map-link" href="#fmu20-csatorna">FMU20-Csatorna mérési nézete</a>
+  <p class="meta">A térképi jelölő mintahelyszín. A mérőpont pontos helye még nincs megadva.</p>
+</section>
+<div id="measurement-view" hidden>
+<a class="map-link" href="#terkep">Vissza a térképre</a>
+<p class="sub">FMU20-Csatorna</p>
 <p id="status" role="status" class="meta">Walise-adatok betöltése…</p>
 <section aria-labelledby="section-title">
-  <div class="heading"><h2 id="section-title">Csatorna metszete</h2><span id="source" class="badge">Mintaadatok</span></div>
+  <div class="heading"><h2 id="section-title" tabindex="-1">Csatorna metszete</h2><span id="source" class="badge">Mintaadatok</span></div>
   <div class="scene" role="img" aria-label="Sematikus csatornametszet az aknában elhelyezett távolságérzékelővel"><div class="ground"></div><div class="pipe"><div class="water"></div></div><div class="shaft"></div><div class="sensor"></div><div class="beam"></div></div>
   <div class="reading"><span>Utolsó mért mélység</span><strong id="distance">—</strong><time id="time" class="meta"></time></div>
   <p class="meta details">A metszet szemléltető ábra. A mélység az érzékelőtől mért távolság.</p>
@@ -53,10 +70,57 @@ select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;bo
   <p class="meta source-note">Kaposvár–Fészerlak · Adatbázis: <a href="https://odp.met.hu/climate/observations_hungary/10_minutes/">Meteorológiai Adattár, HungaroMet Nonprofit Zrt.</a></p>
 </section>
 <footer>Időpontok budapesti idő szerint.</footer>
+</div>
 </main>
 <script>
 "use strict";
 const depthColor = "#74e4d0", temperatureColor = "#ff7979", rainColor = "#78baff";
+const kaposvar = [46.3594, 17.7968];
+let map;
+let tileLoaded = false;
+
+function initializeMap() {
+  if (map) {
+    map.invalidateSize();
+    return;
+  }
+  if (!window.L) {
+    get("city-map").hidden = true;
+    get("map-error").textContent = "Az alaptérkép nem tölthető be.";
+    get("map-error").hidden = false;
+    return;
+  }
+  map = L.map("city-map", {scrollWheelZoom:false}).setView(kaposvar, 14);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> közreműködői'
+  }).on("tileload", () => {
+    tileLoaded = true;
+    get("map-error").hidden = true;
+  }).on("tileerror", () => {
+    if (tileLoaded) return;
+    get("map-error").textContent = "A térképcsempék jelenleg nem érhetők el.";
+    get("map-error").hidden = false;
+  }).addTo(map);
+  L.marker(kaposvar, {
+    icon:L.divIcon({className:"sample-marker",html:"<span></span>",iconSize:[26,26]}),
+    title:"FMU20-Csatorna · mintahelyszín",
+    alt:"FMU20-Csatorna mérési nézetének megnyitása"
+  }).on("click", () => { location.hash = "fmu20-csatorna"; }).addTo(map);
+}
+
+function showView(focusHeading = false) {
+  const detail = location.hash === "#fmu20-csatorna";
+  get("map-view").hidden = detail;
+  get("measurement-view").hidden = !detail;
+  if (detail) draw();
+  else initializeMap();
+  if (focusHeading) {
+    window.scrollTo(0,0);
+    get(detail ? "section-title" : "map-title").focus({preventScroll:true});
+  }
+}
+
 const get = id => document.getElementById(id);
 const format = new Intl.DateTimeFormat("hu-HU", {timeZone:"Europe/Budapest", dateStyle:"short", timeStyle:"short"});
 const number = new Intl.NumberFormat("hu-HU", {maximumFractionDigits:2});
@@ -219,6 +283,8 @@ get("plot").addEventListener("pointermove", showPoint);
 get("plot").addEventListener("pointerdown", showPoint);
 get("plot").addEventListener("pointerleave", () => { get("tooltip").hidden = true; });
 new ResizeObserver(draw).observe(get("plot"));
+window.addEventListener("hashchange", () => showView(true));
+window.addEventListener("DOMContentLoaded", () => showView());
 render();
 if (location.protocol === "https:" || location.protocol === "http:") {
   fetch("./rain.json", {cache:"no-cache"}).then(response => {
