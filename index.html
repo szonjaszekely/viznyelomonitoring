@@ -194,6 +194,21 @@ get("files").addEventListener("change", async event => {
   render();
 });
 render();
+if (location.protocol === "https:" || location.protocol === "http:") {
+  fetch("./measurements.json", {cache:"no-cache"}).then(response => {
+    if (!response.ok) throw new Error("Measurements unavailable");
+    return response.json();
+  }).then(data => {
+    if (importVersion || !Array.isArray(data) || !data.length) return;
+    points = data;
+    get("source").textContent = "Automatikus Walise-adatok";
+    get("source").classList.add("live");
+    const latest = format.format(points.at(-1).time);
+    get("status").textContent = "Utolsó közzétett mérés: " + latest;
+    render();
+  }).catch(() => {});
+}
+
 </script>
 </body>
 </html>

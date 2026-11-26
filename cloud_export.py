@@ -1,0 +1,115 @@
+"""Publish only the two approved measurements from a Walise export."""
+import csv
+from datetime import datetime, timedelta, timezone
+import json
+import math
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo
+
+WALISE = "https://app.walise.com:5173"
+ZONE = ZoneInfo("Europe/Budapest")
+UTC = timezone.utc
+METRICS = ("Distance", "Air temperature")
+
+
+def read_measurements(path, start, end):
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = csv.reader(handle)
+        for row in rows:
+            if row and row[0] == "Timestamp":
+                headers = [tuple(part.strip() for part in label.splitlines()) for label in row]
+                columns = {name: headers.index(("FMU20-Csatorna", name)) for name in METRICS}
+                break
+        else:
+            raise ValueError("Walise timestamp header missing.")
+
+        measurements = {}
+        for row in rows:
+            if not row:
+                continue
+            instant = datetime.strptime(row[0], "%Y/%m/%d %H:%M:%S").replace(tzinfo=UTC)
+            if not start <= instant <= end:
+                continue
+            values = {}
+            for name, index in columns.items():
+                if index < len(row) and row[index].strip():
+                    value = float(row[index])
+                    if math.isfinite(value):
+                        values[name] = value
+            if values:
+                milliseconds = int(instant.timestamp() * 1000)
+                measurements.setdefault(milliseconds, {}).update(values)
+    return [{"time": time, "values": values} for time, values in sorted(measurements.items())]
+
+
+def export(path, start, end):
+    from playwright.sync_api import sync_playwright
+
+    credentials = {
+        "Username": os.environ["WALISE_USERNAME"],
+        "Password": os.environ["WALISE_PASSWORD"],
+        "Organisation": os.environ["WALISE_ORGANISATION"],
+    }
+    if not all(credentials.values()):
+        raise RuntimeError("Walise Actions secrets are missing.")
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(accept_downloads=True, timezone_id="Europe/Budapest")
+        page = context.new_page()
+        page.goto(WALISE + "/login", wait_until="domcontentloaded")
+        for label, value in credentials.items():
+            page.get_by_label(label, exact=True).fill(value)
+        page.get_by_role("button", name="Login", exact=True).click()
+        page.wait_for_url(lambda url: url.startswith(WALISE + "/") and "/login" not in url)
+        page.goto(WALISE + "/export", wait_until="domcontentloaded")
+
+        fields = page.locator("select.join-item")
+        fields.nth(9).wait_for()
+        if fields.count() != 10:
+            raise RuntimeError("Unexpected Walise date controls.")
+        expected = []
+        for instant in (start, end):
+            local = instant.astimezone(ZONE)
+            expected.extend(map(str, (local.year, local.month - 1, local.day, local.hour, local.minute)))
+        for field, value in zip(fields.all(), expected):
+            field.select_option(value=value)
+        if [field.input_value() for field in fields.all()] != expected:
+            raise RuntimeError("Walise did not retain the requested interval.")
+        page.get_by_role("button", name="CSV", exact=True).click()
+        page.get_by_role("button", name="Data", exact=True).click()
+        device = page.get_by_text("FMU20-Csatorna", exact=True)
+        device.locator("xpath=preceding-sibling::input[@type='checkbox'][1]").check()
+        panel = device.locator("..").locator("..")
+        for name in METRICS:
+            panel.get_by_text(name, exact=True).click()
+        with page.expect_download(timeout=120_000) as event:
+            page.get_by_role("button", name="Export", exact=True).press("Enter")
+        event.value.save_as(path)
+        browser.close()
+
+
+def main():
+    now = datetime.now(UTC)
+    end = now.replace(minute=1, second=0, microsecond=0)
+    if end > now:
+        end -= timedelta(hours=1)
+    start = end - timedelta(days=7)
+    with TemporaryDirectory() as directory:
+        raw = Path(directory) / "walise.csv"
+        export(raw, start, end)
+        points = read_measurements(raw, start, end)
+    if not points:
+        raise RuntimeError("Walise returned no publishable measurements.")
+    destination = Path("_site/measurements.json")
+    destination.parent.mkdir(exist_ok=True)
+    destination.write_text(json.dumps(points, separators=(",", ":")), encoding="utf-8")
+    print(f"Prepared {len(points)} public measurement timestamps.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        raise SystemExit(f"Walise export failed ({type(error).__name__}).") from None

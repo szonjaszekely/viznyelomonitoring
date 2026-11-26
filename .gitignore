@@ -2,3 +2,6 @@
 *.xlsx
 .DS_Store
 .env*
+
+_site/
+__pycache__/
