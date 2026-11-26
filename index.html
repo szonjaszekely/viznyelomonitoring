@@ -19,7 +19,7 @@ section{background:#17242b;border:1px solid var(--line);border-radius:16px;paddi
 .scene{position:relative;height:170px;overflow:hidden;margin-top:20px;border-radius:10px;background:repeating-linear-gradient(0deg,transparent 0 23px,#bbcce510 23px 24px),repeating-linear-gradient(90deg,transparent 0 23px,#bbcce510 23px 24px),#111d24}
 .ground{position:absolute;top:44px;width:100%;border-top:2px solid #536874}.pipe{position:absolute;left:8%;width:84%;height:38px;top:101px;border-block:3px solid #7c9aa5;background:#244651}.water{position:absolute;bottom:0;width:100%;height:12px;background:#58cfc8}.shaft{position:absolute;left:calc(50% - 36px);top:44px;width:72px;height:60px;background:#20343d;border-inline:4px solid #8099a3;border-top:5px solid #b7cbd0}.sensor{position:absolute;top:57px;left:calc(50% - 7px);width:14px;height:14px;border-radius:50%;background:var(--accent);box-shadow:0 0 14px #74e4d080}.beam{position:absolute;top:72px;left:50%;height:46px;border-left:2px dashed #74e4d090}
 .reading{margin-top:16px;justify-content:flex-start}.reading strong{font-size:1.5rem;color:var(--accent)} .meta{font-size:.9rem}
-select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}
+select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:8px}canvas{display:block;width:100%;height:240px;margin-top:18px}.details{margin-top:8px}.controls{display:flex;gap:12px;flex-wrap:wrap}.plot-wrap{position:relative}.tooltip{position:absolute;padding:6px 9px;border:1px solid #607780;border-radius:7px;background:#10191e;color:#e9f2f5;font-size:.85rem;pointer-events:none;white-space:nowrap}.tooltip strong{color:var(--accent);display:block}footer{font-size:.9rem}.source-note a{color:var(--accent)}.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px}.legend span::before{content:"";display:inline-block;background:var(--color);width:10px;height:10px;margin-right:6px;border-radius:2px}#plot{height:clamp(290px,45vw,440px)}#point-value span{display:block}#plot{touch-action:pan-y;cursor:grab}#plot.dragging{cursor:grabbing}.zoom-controls{display:flex;gap:6px;flex-wrap:wrap}.zoom-controls button{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;border-radius:8px;padding:6px 10px;cursor:pointer}.zoom-controls button:disabled{opacity:.45;cursor:default}
 #city-map{height:clamp(340px,62vh,630px);margin:16px 0;border-radius:10px;background:#273940}
 .map-link{display:inline-block;color:var(--accent);font-weight:650;padding:8px 0}
 .map-link:focus-visible,.monitor-marker:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -56,6 +56,11 @@ select{font:inherit;color:inherit;background:#202f38;border:1px solid #607780;bo
       <option value="6">Utolsó 6 óra</option><option value="24" selected>Utolsó 24 óra</option>
       <option value="48">Utolsó 48 óra</option><option value="168">Utolsó 7 nap</option>
     </select></div>
+    <div class="zoom-controls" role="group" aria-label="Grafikon nagyítása">
+      <button id="zoom-in" type="button" aria-label="Nagyítás">+</button>
+      <button id="zoom-out" type="button" aria-label="Kicsinyítés">−</button>
+      <button id="zoom-reset" type="button">Teljes időszak</button>
+    </div>
   </div>
   <div class="legend meta">
     <span style="--color:#74e4d0">Mélység (cm)</span>
@@ -130,6 +135,8 @@ let points = values.map((value, i) => ({
   values: {"Distance":value, "Air temperature":3+i*0.1}
 }));
 let plot = null;
+let viewport = null;
+let drag = null;
 let rainfall = null;
 
 const tenMinutes = 600_000;
@@ -148,10 +155,31 @@ function range(values, minimumSpan) {
   return [min-padding, max+padding];
 }
 
-function draw() {
+function periodBounds() {
   const end = Math.max(points.at(-1)?.time ?? 0, rainfall?.at(-1)?.time ?? 0);
-  const start = end - Number(get("period").value)*3_600_000;
-  const data = points.filter(point => point.time >= start);
+  return [end - Number(get("period").value)*3_600_000, end];
+}
+
+function setViewport(start, span) {
+  const [min,max] = periodBounds();
+  span = Math.min(max-min, Math.max(30*60_000, span));
+  start = Math.max(min, Math.min(start, max-span));
+  viewport = span === max-min ? null : [start,start+span];
+  draw();
+}
+
+function zoom(factor, fraction = 0.5) {
+  const [start,end] = viewport ?? periodBounds();
+  const [min,max] = periodBounds();
+  const span = Math.min(max-min, Math.max(30*60_000, (end-start)*factor));
+  setViewport(start+((end-start)-span)*fraction,span);
+}
+
+function draw() {
+  const [start,end] = viewport ?? periodBounds();
+  get("zoom-in").disabled = end-start <= 30*60_000;
+  get("zoom-out").disabled = get("zoom-reset").disabled = !viewport;
+  const data = points.filter(point => point.time >= start && point.time <= end);
   const rain = (rainfall ?? []).filter(point => point.time-tenMinutes >= start && point.time <= end);
   const depth = data.filter(point => Number.isFinite(point.values.Distance))
     .map(point => ({time:point.time, value:-Math.abs(point.values.Distance)}));
@@ -278,9 +306,51 @@ function showPoint(event) {
   tooltip.style.top = Math.max(0,vertical-tooltip.offsetHeight-8)+"px";
 }
 
-get("period").addEventListener("change", draw);
-get("plot").addEventListener("pointermove", showPoint);
-get("plot").addEventListener("pointerdown", showPoint);
+function resetViewport() {
+  viewport = null;
+  draw();
+}
+
+get("period").addEventListener("change", resetViewport);
+get("zoom-reset").addEventListener("click", resetViewport);
+get("zoom-in").addEventListener("click", () => zoom(0.5));
+get("zoom-out").addEventListener("click", () => zoom(2));
+
+const chart = get("plot");
+chart.addEventListener("wheel", event => {
+  if (!event.ctrlKey && !event.metaKey && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+  if (!plot) return;
+  event.preventDefault();
+  const {left,right} = plot;
+  const fraction = Math.max(0, Math.min(1, (event.clientX-chart.getBoundingClientRect().left-left)/(right-left)));
+  if (event.ctrlKey || event.metaKey) zoom(Math.exp(Math.max(-150,Math.min(150,event.deltaY))*0.008),fraction);
+  else if (viewport) setViewport(viewport[0]+event.deltaX*(viewport[1]-viewport[0])/(right-left),viewport[1]-viewport[0]);
+}, {passive:false});
+
+chart.addEventListener("pointerdown", event => {
+  showPoint(event);
+  if (!viewport || !plot || event.button !== 0) return;
+  drag = {id:event.pointerId, origin:event.clientX, start:viewport[0], span:viewport[1]-viewport[0], width:plot.right-plot.left};
+  chart.setPointerCapture(event.pointerId);
+});
+chart.addEventListener("pointermove", event => {
+  if (!drag || drag.id !== event.pointerId) {
+    showPoint(event);
+    return;
+  }
+  const delta = event.clientX-drag.origin;
+  if (Math.abs(delta) < 4 && !chart.classList.contains("dragging")) return;
+  chart.classList.add("dragging");
+  setViewport(drag.start-delta*drag.span/drag.width,drag.span);
+});
+function stopDrag(event) {
+  if (drag?.id !== event.pointerId) return;
+  drag = null;
+  chart.classList.remove("dragging");
+}
+chart.addEventListener("pointerup", stopDrag);
+chart.addEventListener("pointercancel", stopDrag);
+chart.addEventListener("lostpointercapture", stopDrag);
 get("plot").addEventListener("pointerleave", () => { get("tooltip").hidden = true; });
 new ResizeObserver(draw).observe(get("plot"));
 window.addEventListener("hashchange", () => showView(true));
@@ -292,7 +362,7 @@ if (location.protocol === "https:" || location.protocol === "http:") {
     return response.json();
   }).then(data => {
     rainfall = data;
-    draw();
+    resetViewport();
   }).catch(() => { get("rain-summary").textContent = "A HungaroMet-állomás adatai jelenleg nem érhetők el."; });
   fetch("./measurements.json", {cache:"no-cache"}).then(response => {
     if (!response.ok) throw new Error("Measurements unavailable");
@@ -300,6 +370,7 @@ if (location.protocol === "https:" || location.protocol === "http:") {
   }).then(data => {
     if (!Array.isArray(data) || !data.length) throw new Error("Measurements unavailable");
     points = data;
+    viewport = null;
     get("source").textContent = "Automatikus Walise-adatok";
     get("source").classList.add("live");
     const latest = format.format(points.at(-1).time);
