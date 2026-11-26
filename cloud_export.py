@@ -15,6 +15,7 @@ WALISE = "https://app.walise.com:5173"
 ZONE = ZoneInfo("Europe/Budapest")
 UTC = timezone.utc
 METRICS = ("Distance", "Air temperature")
+HISTORY = timedelta(days=30)
 
 
 def read_measurements(path, start, end):
@@ -132,7 +133,7 @@ def main():
     end = now.replace(minute=1, second=0, microsecond=0)
     if end > now:
         end -= timedelta(hours=1)
-    start = end - timedelta(days=7)
+    start = end - HISTORY
     with TemporaryDirectory() as directory:
         raw = Path(directory) / "walise.csv"
         export(raw, start, end)
@@ -143,7 +144,7 @@ def main():
     destination.parent.mkdir(exist_ok=True)
     destination.write_text(json.dumps(points, separators=(",", ":")), encoding="utf-8")
     print(f"Prepared {len(points)} public measurement timestamps.")
-    rain = rain_measurements(now - timedelta(days=7), now)
+    rain = rain_measurements(now - HISTORY, now)
     destination.with_name("rain.json").write_text(json.dumps(rain, separators=(",", ":")), encoding="utf-8")
     print(f"Prepared {len(rain)} HungaroMet observations.")
 
