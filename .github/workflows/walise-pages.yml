@@ -1,0 +1,47 @@
+name: Walise measurements and Pages
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 * * * *'
+
+concurrency:
+  group: walise-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Export the approved data
+        env:
+          WALISE_USERNAME: ${{ secrets.WALISE_USERNAME }}
+          WALISE_PASSWORD: ${{ secrets.WALISE_PASSWORD }}
+          WALISE_ORGANISATION: ${{ secrets.WALISE_ORGANISATION }}
+        run: python cloud_export.py
+      - run: cp index.html _site/
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: export
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
