@@ -267,15 +267,20 @@ function draw() {
     context.fillRect(barStart,boundary,barEnd-barStart,bottom-boundary);
   }
 
-  context.fillStyle = rainColor;
-  context.globalAlpha = 0.9;
+  context.strokeStyle = rainColor;
+  context.lineWidth = 2.5;
+  context.beginPath();
+  let previousRainEnd = null;
   for (const point of rainBars) {
-    if (point.mm <= 0) continue;
-    const barStart = x(Math.max(start,point.time-tenMinutes));
-    const barEnd = x(Math.min(end,point.time));
-    context.fillRect(barStart,rainY(point.mm),barEnd-barStart,bottom-rainY(point.mm));
+    const from = x(Math.max(start,point.time-tenMinutes));
+    const to = x(Math.min(end,point.time));
+    const level = rainY(point.mm);
+    if (previousRainEnd === point.time-tenMinutes) context.lineTo(from,level);
+    else context.moveTo(from,level);
+    context.lineTo(to,level);
+    previousRainEnd = point.time;
   }
-  context.globalAlpha = 1;
+  context.stroke();
   if (air.length) {
     context.strokeStyle = temperatureColor;
     context.lineWidth = 2;
