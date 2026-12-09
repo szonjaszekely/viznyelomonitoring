@@ -87,7 +87,7 @@ def export(path, start, end):
         device.locator("xpath=preceding-sibling::input[@type='checkbox'][1]").check()
         panel = device.locator("..").locator("..")
         for name in METRICS:
-            panel.get_by_text(name, exact=True).click()
+            panel.get_by_role("checkbox", name=name, exact=True).check()
         with page.expect_download(timeout=120_000) as event:
             page.get_by_role("button", name="Export", exact=True).press("Enter")
         event.value.save_as(path)
