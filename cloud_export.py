@@ -22,18 +22,28 @@ def read_measurements(path, start, end):
     with path.open(encoding="utf-8-sig", newline="") as handle:
         rows = csv.reader(handle)
         for row in rows:
-            if row and row[0] == "Timestamp":
+            if not row or row[0].strip() not in ("Timestamp", "Time"):
+                continue
+            if row[0].strip() == "Time":
+                headers = [label.strip() for label in row]
+                columns = {
+                    "Distance": headers.index("FMU20-Csatorna – Distance (cm)"),
+                    "Air temperature": headers.index("FMU20-Csatorna – Air temperature (°C)"),
+                }
+                date_format, source_zone = "%Y-%m-%d %H:%M:%S", ZONE
+            else:
                 headers = [tuple(part.strip() for part in label.splitlines()) for label in row]
                 columns = {name: headers.index(("FMU20-Csatorna", name)) for name in METRICS}
-                break
+                date_format, source_zone = "%Y/%m/%d %H:%M:%S", UTC
+            break
         else:
-            raise ValueError("Walise timestamp header missing.")
+            raise ValueError("Walise time header missing.")
 
         measurements = {}
         for row in rows:
             if not row:
                 continue
-            instant = datetime.strptime(row[0], "%Y/%m/%d %H:%M:%S").replace(tzinfo=UTC)
+            instant = datetime.strptime(row[0].strip(), date_format).replace(tzinfo=source_zone).astimezone(UTC)
             if not start <= instant <= end:
                 continue
             values = {}
