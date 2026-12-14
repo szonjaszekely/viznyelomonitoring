@@ -5,6 +5,7 @@ from io import BytesIO, TextIOWrapper
 import json
 import math
 import os
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
@@ -72,17 +73,22 @@ def export(path, start, end):
         browser = playwright.chromium.launch()
         context = browser.new_context(accept_downloads=True, timezone_id="Europe/Budapest")
         page = context.new_page()
+        print("Walise: signing in.", flush=True)
         page.goto(WALISE + "/login", wait_until="domcontentloaded")
         for label, value in credentials.items():
             page.get_by_label(label, exact=True).fill(value)
         page.get_by_role("button", name="Login", exact=True).click()
         page.wait_for_url(lambda url: url.startswith(WALISE + "/") and "/login" not in url)
+        print("Walise: opening the export form.", flush=True)
         page.goto(WALISE + "/export", wait_until="domcontentloaded")
 
         fields = page.locator("select.join-item")
         fields.nth(9).wait_for()
         if fields.count() != 10:
             raise RuntimeError("Unexpected Walise date controls.")
+        dismiss_tour = page.get_by_role("button", name="Not now", exact=True)
+        if dismiss_tour.is_visible():
+            dismiss_tour.click()
         expected = []
         for instant in (start, end):
             local = instant.astimezone(ZONE)
@@ -92,14 +98,13 @@ def export(path, start, end):
         if [field.input_value() for field in fields.all()] != expected:
             raise RuntimeError("Walise did not retain the requested interval.")
         page.get_by_role("button", name="CSV", exact=True).click()
-        page.get_by_role("button", name="Data", exact=True).click()
-        device = page.get_by_text("FMU20-Csatorna", exact=True)
-        device.locator("xpath=preceding-sibling::input[@type='checkbox'][1]").check()
+        device = page.get_by_role("checkbox", name=re.compile(r"^FMU20-Csatorna\s*\d+\s*/\s*\d+$"))
         panel = device.locator("..").locator("..")
         for name in METRICS:
             panel.get_by_role("checkbox", name=name, exact=True).check()
+        print("Walise: downloading the selected measurements.", flush=True)
         with page.expect_download(timeout=120_000) as event:
-            page.get_by_role("button", name="Export", exact=True).press("Enter")
+            page.get_by_role("button", name="Export", exact=True).click()
         event.value.save_as(path)
         browser.close()
 
