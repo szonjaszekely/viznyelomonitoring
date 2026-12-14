@@ -5,7 +5,6 @@ from io import BytesIO, TextIOWrapper
 import json
 import math
 import os
-import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
@@ -100,10 +99,14 @@ def export(path, start, end):
             raise RuntimeError("Walise did not retain the requested interval.")
         print("Walise: selecting CSV and the two measurements.", flush=True)
         page.get_by_role("button", name="CSV", exact=True).click()
-        device = page.get_by_role("checkbox", name=re.compile(r"^FMU20-Csatorna\s*\d+\s*/\s*\d+$"))
-        panel = device.locator("xpath=../..")
+        print("Walise: CSV selected.", flush=True)
         for name in METRICS:
-            panel.get_by_role("checkbox", name=name, exact=True).check()
+            checkbox = page.get_by_role("checkbox", name=name, exact=True)
+            if not checkbox.is_checked():
+                checkbox.locator("xpath=..").click()
+            if not checkbox.is_checked():
+                raise RuntimeError("Walise did not retain the measurement selection.")
+            print(f"Walise: selected {name}.", flush=True)
         print("Walise: downloading the selected measurements.", flush=True)
         with page.expect_download(timeout=120_000) as event:
             page.get_by_role("button", name="Export", exact=True).click()
@@ -170,4 +173,8 @@ if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        raise SystemExit(f"Walise export failed ({type(error).__name__}).") from None
+        from traceback import extract_tb
+
+        frames = extract_tb(error.__traceback__)
+        location = next(frame.lineno for frame in reversed(frames) if Path(frame.filename).name == "cloud_export.py")
+        raise SystemExit(f"Walise export failed ({type(error).__name__}, line {location}).") from None
