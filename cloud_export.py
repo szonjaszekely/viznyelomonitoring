@@ -81,6 +81,7 @@ def export(path, start, end):
         page.wait_for_url(lambda url: url.startswith(WALISE + "/") and "/login" not in url)
         print("Walise: opening the export form.", flush=True)
         page.goto(WALISE + "/export", wait_until="domcontentloaded")
+        print("Walise: setting the export interval.", flush=True)
 
         fields = page.locator("select.join-item")
         fields.nth(9).wait_for()
@@ -97,9 +98,10 @@ def export(path, start, end):
             field.select_option(value=value)
         if [field.input_value() for field in fields.all()] != expected:
             raise RuntimeError("Walise did not retain the requested interval.")
+        print("Walise: selecting CSV and the two measurements.", flush=True)
         page.get_by_role("button", name="CSV", exact=True).click()
         device = page.get_by_role("checkbox", name=re.compile(r"^FMU20-Csatorna\s*\d+\s*/\s*\d+$"))
-        panel = device.locator("..").locator("..")
+        panel = device.locator("xpath=../..")
         for name in METRICS:
             panel.get_by_role("checkbox", name=name, exact=True).check()
         print("Walise: downloading the selected measurements.", flush=True)
