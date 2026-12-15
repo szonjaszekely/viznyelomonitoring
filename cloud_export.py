@@ -72,6 +72,12 @@ def export(path, start, end):
         browser = playwright.chromium.launch()
         context = browser.new_context(accept_downloads=True, timezone_id="Europe/Budapest")
         page = context.new_page()
+        welcome = page.get_by_role("dialog", name="Welcome to the new WALISE", exact=True)
+        page.add_locator_handler(
+            welcome, lambda: welcome.get_by_role("button", name="Later", exact=True).click()
+        )
+        page_tour = page.get_by_role("button", name="Not now", exact=True)
+        page.add_locator_handler(page_tour, lambda: page_tour.click())
         print("Walise: signing in.", flush=True)
         page.goto(WALISE + "/login", wait_until="domcontentloaded")
         for label, value in credentials.items():
@@ -86,9 +92,6 @@ def export(path, start, end):
         fields.nth(9).wait_for()
         if fields.count() != 10:
             raise RuntimeError("Unexpected Walise date controls.")
-        dismiss_tour = page.get_by_role("button", name="Not now", exact=True)
-        if dismiss_tour.is_visible():
-            dismiss_tour.click()
         expected = []
         for instant in (start, end):
             local = instant.astimezone(ZONE)
