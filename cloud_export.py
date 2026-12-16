@@ -5,6 +5,7 @@ from io import BytesIO, TextIOWrapper
 import json
 import math
 import os
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
@@ -104,7 +105,8 @@ def export(path, start, end):
         page.get_by_role("button", name="CSV", exact=True).click()
         print("Walise: CSV selected.", flush=True)
         for name in METRICS:
-            checkbox = page.get_by_role("checkbox", name=name, exact=True)
+            label = re.compile(rf"^{re.escape(name)}(?:\s+[0-9]+\s+[0-9]+\s+[0-9]+)?$")
+            checkbox = page.get_by_role("checkbox", name=label)
             if not checkbox.is_checked():
                 checkbox.locator("xpath=..").click()
             if not checkbox.is_checked():
