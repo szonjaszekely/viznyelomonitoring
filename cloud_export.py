@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
@@ -88,8 +89,24 @@ def export(path, start, end):
         )
         if privacy_agreement.is_visible():
             privacy_agreement.check()
+            print("Walise: privacy checkbox checked.", flush=True)
+        failures = []
+        page.on("response", lambda response: failures.append(response.status)
+                if response.status >= 400 and response.request.resource_type in ("fetch", "xhr") else None)
         page.get_by_role("button", name="Login", exact=True).click()
-        page.wait_for_url(lambda url: url.startswith(WALISE + "/") and "/login" not in url)
+        try:
+            page.wait_for_url(lambda url: urlsplit(url).hostname == urlsplit(WALISE).hostname
+                              and urlsplit(url).path.rstrip("/") != "/login")
+        except Exception:
+            print(f"Walise: sign-in stayed on the login form. HTTP errors: {sorted(set(failures))}", flush=True)
+            for category, pattern in (
+                ("invalid credentials", r"invalid|incorrect|wrong password|unauthorized"),
+                ("privacy confirmation", r"must accept|please accept|must agree"),
+                ("verification challenge", r"captcha|verify you are human"),
+            ):
+                if page.get_by_text(re.compile(pattern, re.I)).first.is_visible():
+                    print(f"Walise: {category} message visible.", flush=True)
+            raise
         print("Walise: opening the export form.", flush=True)
         page.goto(WALISE + "/export", wait_until="domcontentloaded")
         print("Walise: setting the export interval.", flush=True)
