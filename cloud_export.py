@@ -83,6 +83,11 @@ def export(path, start, end):
         page.goto(WALISE + "/login", wait_until="domcontentloaded")
         for label, value in credentials.items():
             page.get_by_label(label, exact=True).fill(value)
+        privacy_agreement = page.get_by_role(
+            "checkbox", name="I have read and accept the privacy policy", exact=True
+        )
+        if privacy_agreement.is_visible():
+            privacy_agreement.check()
         page.get_by_role("button", name="Login", exact=True).click()
         page.wait_for_url(lambda url: url.startswith(WALISE + "/") and "/login" not in url)
         print("Walise: opening the export form.", flush=True)
