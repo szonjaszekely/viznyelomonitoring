@@ -1,6 +1,11 @@
 name: Walise measurements and Pages
 on:
   workflow_dispatch:
+    inputs:
+      publish_december_backfill:
+        description: Publish the verified December 2026 CSV backfill
+        type: boolean
+        default: false
   schedule:
     - cron: '11 * * * *'
 
@@ -20,15 +25,37 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - run: |
+      - if: ${{ !inputs.publish_december_backfill }}
+        run: |
           python -m pip install playwright==1.56.0
           python -m playwright install --with-deps chromium
       - name: Export the approved data
+        if: ${{ !inputs.publish_december_backfill }}
         env:
           WALISE_USERNAME: ${{ secrets.WALISE_USERNAME }}
           WALISE_PASSWORD: ${{ secrets.WALISE_PASSWORD }}
           WALISE_ORGANISATION: ${{ secrets.WALISE_ORGANISATION }}
         run: python cloud_export.py
+      - name: Merge verified December measurements
+        if: ${{ inputs.publish_december_backfill }}
+        run: |
+          mkdir -p _site
+          curl --fail --silent --show-error --retry 3 'https://szonjaszekely.github.io/viznyelomonitoring/rain.json' -o _site/rain.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          url = 'https://szonjaszekely.github.io/viznyelomonitoring/measurements.json'
+          with urlopen(url, timeout=30) as response:
+              published = json.load(response)
+          backfill = json.loads(Path('measurements-backfill-2026-12-21.json').read_text())
+          by_time = {point['time']: point for point in backfill}
+          by_time.update((point['time'], point) for point in published)
+          points = [by_time[instant] for instant in sorted(by_time)]
+          Path('_site/measurements.json').write_text(json.dumps(points, separators=(',', ':')))
+          print(f'Added {len(points) - len(published)} measurement timestamps.')
+          PY
       - run: cp index.html _site/
       - uses: actions/upload-pages-artifact@v4
         with:
